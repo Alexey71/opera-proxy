@@ -4,7 +4,7 @@ opera-proxy
 Standalone Opera VPN client.
 
 Just run it and it'll start a plain HTTP proxy server forwarding traffic through "Opera VPN" proxies of your choice.
-By default the application listens on 127.0.0.1:18080.
+By default the application listens on 0.0.0.0:18080.
 
 ## Features
 
@@ -138,7 +138,7 @@ If SurfEasy discover returns API error `801`, the app also automatically tries `
 | -api-proxy-list-url | String | URL of a text file with candidate proxy servers for SurfEasy API access; falls back to `-api-proxy-file` if download fails |
 | -api-proxy-parallel | Number | number of API proxy candidates tested in parallel when `-api-proxy-file` is used (default 15) |
 | -api-user-agent | String | user agent reported to SurfEasy API (default "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36 OPR/114.0.0.0") |
-| -bind-address | String | proxy listen address (default "127.0.0.1:18080") |
+| -bind-address | String | proxy listen address (default "0.0.0.0:18080") |
 | -bootstrap-dns | String | Comma-separated list of DNS/DoH/DoT resolvers for initial discovery of SurfEasy API address. Supported schemes are: `dns://`, `https://`, `tls://`, `tcp://`. Examples: `https://1.1.1.1/dns-query`, `tls://9.9.9.9:853`  (default `https://1.1.1.3/dns-query,https://8.8.8.8/dns-query,https://dns.google/dns-query,https://security.cloudflare-dns.com/dns-query,https://fidelity.vm-0.com/q,https://wikimedia-dns.org/dns-query,https://dns.adguard-dns.com/dns-query,https://dns.quad9.net/dns-query,https://doh.cleanbrowsing.org/doh/adult-filter/`) |
 | -cafile | String | use custom CA certificate bundle file |
 | -config | String | read configuration from file with space-separated keys and values |

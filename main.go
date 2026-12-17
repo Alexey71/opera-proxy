@@ -207,7 +207,7 @@ func parse_args() *CLIArgs {
 	flag.StringVar(&args.sortProxiesBy, "sort-proxies-by", "speed", "proxy list sort order: speed, country, ip")
 	flag.BoolVar(&args.dpExport, "dp-export", false, "export configuration for dumbproxy")
 	flag.IntVar(&args.discoverRepeat, "discover-repeat", 1, "number of repeated discover requests to aggregate and deduplicate")
-	flag.StringVar(&args.bindAddress, "bind-address", "127.0.0.1:18080", "proxy listen address")
+	flag.StringVar(&args.bindAddress, "bind-address", "0.0.0.0:18080", "proxy listen address")
 	flag.BoolVar(&args.socksMode, "socks-mode", false, "listen for SOCKS requests instead of HTTP")
 	flag.IntVar(&args.verbosity, "verbosity", 20, "logging verbosity "+
 		"(10 - debug, 20 - info, 30 - warning, 40 - error, 50 - critical, 60 - silent/no output at all)")
