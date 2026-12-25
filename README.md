@@ -124,6 +124,38 @@ If `-proxy-bypass` is not passed, the app also tries to read `proxy-bypass.txt` 
 
 If SurfEasy discover returns API error `801`, the app also automatically tries `proxies.csv` from the current working directory, even when `-discover-csv` was not passed.
 
+## Client authentication
+
+By default, the local proxy accepts clients without authentication. To require a username and password, pass `-auth-user` and `-auth-password` together:
+
+```
+$ ./opera-proxy -bind-address 192.168.1.1:18080 -auth-user alice -auth-password s3cret
+$ curl -x http://alice:s3cret@192.168.1.1:18080 https://example.com
+```
+
+In HTTP mode, clients must send `Proxy-Authorization: Basic ...`; requests without valid credentials receive `407 Proxy Authentication Required`. In `-socks-mode`, username/password authentication (RFC 1929) is required:
+
+```
+$ ./opera-proxy -socks-mode -auth-user alice -auth-password s3cret
+$ curl --socks5-hostname alice:s3cret@127.0.0.1:18080 https://example.com
+```
+
+When both flags are empty (the default), behavior is unchanged. Supplying only one of them is a configuration error.
+
+The listener does not use TLS, so the credentials are sent in cleartext. Enable authentication only on a trusted network, or place the proxy behind a TLS-terminating tunnel.
+
+Passing the password on the command line exposes it in process listings and shell history. To avoid that, put the credentials in a configuration file readable only by the user running `opera-proxy`:
+
+```
+$ chmod 600 opera-proxy.conf
+$ cat opera-proxy.conf
+auth-user alice
+auth-password s3cret
+$ ./opera-proxy -config opera-proxy.conf
+```
+
+`Proxy-Authorization` is never forwarded to destination servers, regardless of whether client authentication is enabled.
+
 ## List of arguments
 
 | Argument | Type | Description |
@@ -138,6 +170,8 @@ If SurfEasy discover returns API error `801`, the app also automatically tries `
 | -api-proxy-list-url | String | URL of a text file with candidate proxy servers for SurfEasy API access; falls back to `-api-proxy-file` if download fails |
 | -api-proxy-parallel | Number | number of API proxy candidates tested in parallel when `-api-proxy-file` is used (default 15) |
 | -api-user-agent | String | user agent reported to SurfEasy API (default "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36 OPR/114.0.0.0") |
+| -auth-password | String | password required from clients (HTTP Basic or SOCKS5 username/password); disabled when empty, must be set together with `-auth-user` |
+| -auth-user | String | username required from clients (HTTP Basic or SOCKS5 username/password); disabled when empty, must be set together with `-auth-password` |
 | -bind-address | String | proxy listen address (default "0.0.0.0:18080") |
 | -bootstrap-dns | String | Comma-separated list of DNS/DoH/DoT resolvers for initial discovery of SurfEasy API address. Supported schemes are: `dns://`, `https://`, `tls://`, `tcp://`. Examples: `https://1.1.1.1/dns-query`, `tls://9.9.9.9:853`  (default `https://1.1.1.3/dns-query,https://8.8.8.8/dns-query,https://dns.google/dns-query,https://security.cloudflare-dns.com/dns-query,https://fidelity.vm-0.com/q,https://wikimedia-dns.org/dns-query,https://dns.adguard-dns.com/dns-query,https://dns.quad9.net/dns-query,https://doh.cleanbrowsing.org/doh/adult-filter/`) |
 | -cafile | String | use custom CA certificate bundle file |
