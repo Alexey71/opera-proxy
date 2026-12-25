@@ -79,6 +79,15 @@ func arg_fail(msg string) {
 	os.Exit(2)
 }
 
+// validateAuth rejects a partially configured client authentication pair.
+// Keeping both values empty leaves authentication disabled.
+func validateAuth(user, password string) error {
+	if (user == "") != (password == "") {
+		return errors.New("Both -auth-user and -auth-password must be set together.")
+	}
+	return nil
+}
+
 type CSVArg struct {
 	values []string
 }
@@ -272,8 +281,8 @@ func parse_args() *CLIArgs {
 	if args.apiProxyParallel < 1 {
 		arg_fail("api-proxy-parallel must be >= 1.")
 	}
-	if (args.authUser == "") != (args.authPassword == "") {
-		arg_fail("Both -auth-user and -auth-password must be set together.")
+	if err := validateAuth(args.authUser, args.authPassword); err != nil {
+		arg_fail(err.Error())
 	}
 	switch args.sortProxiesBy {
 	case "speed", "country", "ip":

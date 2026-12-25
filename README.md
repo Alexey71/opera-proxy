@@ -144,6 +144,18 @@ When both flags are empty (the default), behavior is unchanged. Supplying only o
 
 The listener does not use TLS, so the credentials are sent in cleartext. Enable authentication only on a trusted network, or place the proxy behind a TLS-terminating tunnel.
 
+Passing the password on the command line exposes it in process listings and shell history. To avoid that, put the credentials in a configuration file readable only by the user running `opera-proxy`:
+
+```
+$ chmod 600 opera-proxy.conf
+$ cat opera-proxy.conf
+auth-user alice
+auth-password s3cret
+$ ./opera-proxy -config opera-proxy.conf
+```
+
+`Proxy-Authorization` is never forwarded to destination servers, regardless of whether client authentication is enabled.
+
 ## List of arguments
 
 | Argument | Type | Description |

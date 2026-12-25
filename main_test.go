@@ -34,3 +34,25 @@ func TestLoadProxyBypassList(t *testing.T) {
 		t.Fatalf("loadProxyBypassList() = %#v, want %#v", got, want)
 	}
 }
+
+func TestValidateAuth(t *testing.T) {
+	tests := []struct {
+		name     string
+		user     string
+		password string
+		wantErr  bool
+	}{
+		{name: "both empty disables auth"},
+		{name: "both set enables auth", user: "alice", password: "s3cret"},
+		{name: "username only", user: "alice", wantErr: true},
+		{name: "password only", password: "s3cret", wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := validateAuth(tt.user, tt.password)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("validateAuth(%q, %q) error = %v, wantErr %v", tt.user, tt.password, err, tt.wantErr)
+			}
+		})
+	}
+}

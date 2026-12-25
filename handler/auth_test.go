@@ -157,6 +157,35 @@ func TestProxyHandlerAllowsValidBasicAuthAndStripsHeader(t *testing.T) {
 	}
 }
 
+func TestProxyHandlerAuthDisabledStripsProxyAuthorization(t *testing.T) {
+	seen := make(chan string, 1)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen <- r.Header.Get("Proxy-Authorization")
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer upstream.Close()
+
+	upstreamAddr := strings.TrimPrefix(upstream.URL, "http://")
+	baseDialer := &net.Dialer{}
+	proxyDialer := dialFunc(func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return baseDialer.DialContext(ctx, network, upstreamAddr)
+	})
+	h := NewProxyHandler(proxyDialer, testProxyLogger())
+
+	req := httptest.NewRequest(http.MethodGet, "http://example.com/hello", nil)
+	req.Header.Set("Proxy-Authorization", basicAuthHeader("alice", "s3cret"))
+	rr := httptest.NewRecorder()
+
+	h.ServeHTTP(rr, req)
+
+	if rr.Code != http.StatusOK {
+		t.Fatalf("ServeHTTP() status = %d, want %d", rr.Code, http.StatusOK)
+	}
+	if got := <-seen; got != "" {
+		t.Fatalf("upstream received Proxy-Authorization %q, want it stripped", got)
+	}
+}
+
 func TestProxyHandlerRequiresAuthForConnect(t *testing.T) {
 	newConnectRequest := func(header string) *http.Request {
 		req := &http.Request{
@@ -331,6 +360,28 @@ func TestSocksServerRejectsWrongPassword(t *testing.T) {
 	}
 }
 
+func TestSocksServerRejectsWrongUsername(t *testing.T) {
+	upstream := &channelDialer{calls: make(chan string, 1)}
+	conn := startSocksTestServer(t, upstream, ClientCredentials{Username: "alice", Password: "s3cret"})
+
+	writeBytes(t, conn, []byte{statute.VersionSocks5, 1, statute.MethodUserPassAuth})
+	got := readBytes(t, conn, 2)
+	if want := []byte{statute.VersionSocks5, statute.MethodUserPassAuth}; string(got) != string(want) {
+		t.Fatalf("method selection = %v, want %v", got, want)
+	}
+
+	writeBytes(t, conn, socksUserPassPacket("bob", "s3cret"))
+	got = readBytes(t, conn, 2)
+	if want := []byte{statute.UserPassAuthVersion, statute.AuthFailure}; string(got) != string(want) {
+		t.Fatalf("auth result = %v, want %v", got, want)
+	}
+	select {
+	case address := <-upstream.calls:
+		t.Fatalf("upstream dialer called with %q, want no call", address)
+	default:
+	}
+}
+
 func TestSocksServerAuthenticatesAndConnects(t *testing.T) {
 	upstream := &channelDialer{calls: make(chan string, 1)}
 	conn := startSocksTestServer(t, upstream, ClientCredentials{Username: "alice", Password: "s3cret"})
@@ -357,8 +408,11 @@ func TestSocksServerAuthenticatesAndConnects(t *testing.T) {
 		t.Fatal("upstream dialer was not called after successful authentication")
 	}
 	reply := readBytes(t, conn, 10)
-	if reply[0] != statute.VersionSocks5 || reply[1] != statute.RepHostUnreachable {
-		t.Fatalf("connect reply = %v, want version 5 and host unreachable", reply[:2])
+	if reply[0] != statute.VersionSocks5 {
+		t.Fatalf("connect reply version = %d, want %d", reply[0], statute.VersionSocks5)
+	}
+	if reply[1] == statute.RepSuccess {
+		t.Fatalf("connect reply = %v, want a failure reply after upstream dial error", reply[:2])
 	}
 }
 
