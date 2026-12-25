@@ -55,9 +55,21 @@ type ProxyHandler struct {
 	logger        *clog.CondLogger
 	dialer        dialer.ContextDialer
 	httptransport http.RoundTripper
+	credentials   ClientCredentials
 }
 
-func NewProxyHandler(dialer dialer.ContextDialer, logger *clog.CondLogger) *ProxyHandler {
+// ProxyHandlerOption configures a ProxyHandler.
+type ProxyHandlerOption func(*ProxyHandler)
+
+// WithAuth requires clients to authenticate with the given username and
+// password. Empty credentials leave authentication disabled.
+func WithAuth(username, password string) ProxyHandlerOption {
+	return func(h *ProxyHandler) {
+		h.credentials = ClientCredentials{Username: username, Password: password}
+	}
+}
+
+func NewProxyHandler(dialer dialer.ContextDialer, logger *clog.CondLogger, opts ...ProxyHandlerOption) *ProxyHandler {
 	httptransport := &http.Transport{
 		MaxIdleConns:          TRANSPORT_MAX_IDLE_CONNS,
 		MaxIdleConnsPerHost:   TRANSPORT_MAX_IDLE_CONNS_PER_HOST,
@@ -66,11 +78,15 @@ func NewProxyHandler(dialer dialer.ContextDialer, logger *clog.CondLogger) *Prox
 		ExpectContinueTimeout: 1 * time.Second,
 		DialContext:           dialer.DialContext,
 	}
-	return &ProxyHandler{
+	h := &ProxyHandler{
 		logger:        logger,
 		dialer:        dialer,
 		httptransport: httptransport,
 	}
+	for _, opt := range opts {
+		opt(h)
+	}
+	return h
 }
 
 func (s *ProxyHandler) HandleTunnel(wr http.ResponseWriter, req *http.Request) {
@@ -136,6 +152,12 @@ func (s *ProxyHandler) HandleRequest(wr http.ResponseWriter, req *http.Request) 
 
 func (s *ProxyHandler) ServeHTTP(wr http.ResponseWriter, req *http.Request) {
 	s.logger.Info("Request: %v %v %v %v", req.RemoteAddr, req.Proto, req.Method, req.URL)
+
+	if !s.requireProxyAuth(wr, req) {
+		return
+	}
+	// Never forward client proxy credentials to the destination server.
+	req.Header.Del("Proxy-Authorization")
 
 	isConnect := strings.ToUpper(req.Method) == "CONNECT"
 	if (req.URL.Host == "" || req.URL.Scheme == "" && !isConnect) && req.ProtoMajor < 2 ||

@@ -16,7 +16,9 @@ import (
 // NewSocksServer creates a SOCKS5 server using the provided dialer.
 // logger controls SOCKS-level diagnostic output; pass a logger backed by
 // io.Discard to suppress all messages (e.g. when verbosity >= SILENT).
-func NewSocksServer(dialer dialer.ContextDialer, logger *log.Logger) (*socks5.Server, error) {
+// When auth is enabled, clients must authenticate with username/password
+// (RFC 1929).
+func NewSocksServer(dialer dialer.ContextDialer, logger *log.Logger, auth ClientCredentials) (*socks5.Server, error) {
 	opts := []socks5.Option{
 		socks5.WithLogger(socks5.NewLogger(logger)),
 		socks5.WithRule(
@@ -28,6 +30,9 @@ func NewSocksServer(dialer dialer.ContextDialer, logger *log.Logger) (*socks5.Se
 		socks5.WithConnectHandle(func(ctx context.Context, writer io.Writer, request *socks5.Request) error {
 			return handleSocksConnect(ctx, writer, request, dialer)
 		}),
+	}
+	if auth.Enabled() {
+		opts = append(opts, socks5.WithCredential(auth))
 	}
 	return socks5.NewServer(opts...), nil
 }

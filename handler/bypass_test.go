@@ -41,7 +41,7 @@ func TestProxyHandlerBypassesHTTPRequestsByTargetHost(t *testing.T) {
 		t.Fatalf("NewBypassDialer() error = %v", err)
 	}
 
-	h := NewProxyHandler(bypassDialer, testProxyLogger(), "")
+	h := NewProxyHandler(bypassDialer, testProxyLogger())
 	req := httptest.NewRequest(http.MethodGet, "http://check.example.com/path", nil)
 	rr := httptest.NewRecorder()
 
@@ -66,7 +66,7 @@ func TestProxyHandlerBypassesConnectRequestsByTargetHost(t *testing.T) {
 		t.Fatalf("NewBypassDialer() error = %v", err)
 	}
 
-	h := NewProxyHandler(bypassDialer, testProxyLogger(), "")
+	h := NewProxyHandler(bypassDialer, testProxyLogger())
 	req := &http.Request{
 		Method:     http.MethodConnect,
 		URL:        &url.URL{Host: "secure.example.com:443"},

@@ -143,6 +143,8 @@ type CLIArgs struct {
 	discoverRepeat         int
 	bindAddress            string
 	socksMode              bool
+	authUser               string
+	authPassword           string
 	verbosity              int
 	timeout                time.Duration
 	showVersion            bool
@@ -209,6 +211,8 @@ func parse_args() *CLIArgs {
 	flag.IntVar(&args.discoverRepeat, "discover-repeat", 1, "number of repeated discover requests to aggregate and deduplicate")
 	flag.StringVar(&args.bindAddress, "bind-address", "0.0.0.0:18080", "proxy listen address")
 	flag.BoolVar(&args.socksMode, "socks-mode", false, "listen for SOCKS requests instead of HTTP")
+	flag.StringVar(&args.authUser, "auth-user", "", "require this username from clients (HTTP Basic or SOCKS5 username/password); disabled when empty, must be set together with -auth-password")
+	flag.StringVar(&args.authPassword, "auth-password", "", "require this password from clients (HTTP Basic or SOCKS5 username/password); disabled when empty, must be set together with -auth-user")
 	flag.IntVar(&args.verbosity, "verbosity", 20, "logging verbosity "+
 		"(10 - debug, 20 - info, 30 - warning, 40 - error, 50 - critical, 60 - silent/no output at all)")
 	flag.DurationVar(&args.timeout, "timeout", DEFAULT_TIMEOUT,
@@ -267,6 +271,9 @@ func parse_args() *CLIArgs {
 	}
 	if args.apiProxyParallel < 1 {
 		arg_fail("api-proxy-parallel must be >= 1.")
+	}
+	if (args.authUser == "") != (args.authPassword == "") {
+		arg_fail("Both -auth-user and -auth-password must be set together.")
 	}
 	switch args.sortProxiesBy {
 	case "speed", "country", "ip":
@@ -1114,9 +1121,13 @@ func run() int {
 	})
 
 	mainLogger.Info("Starting proxy server...")
+	if args.authUser != "" {
+		mainLogger.Info("Client authentication is enabled.")
+	}
+	auth := handler.ClientCredentials{Username: args.authUser, Password: args.authPassword}
 	errChan := make(chan error, 1)
 	if args.socksMode {
-		socks, initError := handler.NewSocksServer(handlerDialer, socksLogger)
+		socks, initError := handler.NewSocksServer(handlerDialer, socksLogger, auth)
 		if initError != nil {
 			mainLogger.Critical("Failed to start: %v", initError)
 			return 16
@@ -1126,7 +1137,7 @@ func run() int {
 			errChan <- socks.ListenAndServe("tcp", args.bindAddress)
 		}()
 	} else {
-		h := handler.NewProxyHandler(handlerDialer, proxyLogger)
+		h := handler.NewProxyHandler(handlerDialer, proxyLogger, handler.WithAuth(args.authUser, args.authPassword))
 		mainLogger.Info("Init complete.")
 		go func() {
 			errChan <- http.ListenAndServe(args.bindAddress, h)
