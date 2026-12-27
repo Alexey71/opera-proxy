@@ -142,7 +142,7 @@ $ curl --socks5-hostname alice:s3cret@127.0.0.1:18080 https://example.com
 
 When both flags are empty (the default), behavior is unchanged. Supplying only one of them is a configuration error.
 
-The listener does not use TLS, so the credentials are sent in cleartext. Enable authentication only on a trusted network, or place the proxy behind a TLS-terminating tunnel.
+By default the listener does not use TLS, so the credentials and plain HTTP proxy requests are sent in cleartext. Use the TLS flags described below, enable authentication only on a trusted network, or place the proxy behind a TLS-terminating tunnel.
 
 Passing the password on the command line exposes it in process listings and shell history. To avoid that, put the credentials in a configuration file readable only by the user running `opera-proxy`:
 
@@ -155,6 +155,22 @@ $ ./opera-proxy -config opera-proxy.conf
 ```
 
 `Proxy-Authorization` is never forwarded to destination servers, regardless of whether client authentication is enabled.
+
+## TLS on the local listener
+
+The local HTTP proxy listener can be wrapped in TLS by passing a PEM certificate (chain) and its private key:
+
+```
+$ ./opera-proxy -bind-address 192.168.1.1:18080 -auth-user alice -auth-password s3cret -tls-cert server.crt -tls-key server.key
+$ curl --proxy-cacert ca.crt -x https://alice:s3cret@192.168.1.1:18080 https://example.com
+```
+
+- TLS is optional and disabled by default; without it, credentials and plain HTTP proxy requests are transferred in cleartext.
+- Both `-tls-cert` and `-tls-key` must be set together. TLS 1.2 or newer is required.
+- TLS is available in HTTP proxy mode only. `-tls-cert` and `-tls-key` cannot be combined with `-socks-mode`, because TLS-wrapped SOCKS5 is not standardized and is not supported by common clients.
+- Clients must support HTTPS proxies and trust the certificate. A self-signed certificate works when clients trust its root/intermediate CA, for example with `curl --proxy-cacert ca.crt`; certificates issued by a private CA or by a public CA for a public hostname can also be used. Public CAs such as Let's Encrypt cannot issue certificates for private IP addresses.
+- The server certificate must be valid for the address clients use (DNS name and/or IP SAN). If an intermediate CA is used, include its certificate in the PEM file passed to `-tls-cert`.
+- The certificate and key are loaded at startup; restart the proxy after renewing them.
 
 ## List of arguments
 
@@ -196,6 +212,8 @@ $ ./opera-proxy -config opera-proxy.conf
 | -server-selection-test-url | String | URL used for download benchmark by fastest server selection policy (default `https://ajax.googleapis.com/ajax/libs/angularjs/1.8.2/angular.min.js`) |
 | -server-selection-timeout | Duration | timeout given for server selection function to produce result (default 30s) |
 | -socks-mode | - | listen for SOCKS requests instead of HTTP |
+| -tls-cert | String | path to PEM-encoded certificate (chain) for TLS on the local HTTP proxy listener; optional, must be set together with `-tls-key` and cannot be used with `-socks-mode` |
+| -tls-key | String | path to PEM-encoded private key for TLS on the local HTTP proxy listener; optional, must be set together with `-tls-cert` and cannot be used with `-socks-mode` |
 | -timeout | Duration | timeout for network operations (default 10s) |
 | -verbosity | Number | logging verbosity (10 - debug, 20 - info, 30 - warning, 40 - error, 50 - critical, 60 - silent/no output at all) (default 20) |
 | -version | - | show program version and exit |

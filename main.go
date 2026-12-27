@@ -88,6 +88,31 @@ func validateAuth(user, password string) error {
 	return nil
 }
 
+// validateTLS rejects a partial TLS configuration and TLS in SOCKS mode,
+// where TLS-wrapped SOCKS5 is not supported by common clients.
+func validateTLS(socksMode bool, certFile, keyFile string) error {
+	if (certFile == "") != (keyFile == "") {
+		return errors.New("Both -tls-cert and -tls-key must be set together.")
+	}
+	if certFile != "" && socksMode {
+		return errors.New("-tls-cert and -tls-key are only supported in HTTP proxy mode, not with -socks-mode.")
+	}
+	return nil
+}
+
+// loadTLSConfig loads the server certificate chain and private key and
+// returns a TLS configuration requiring at least TLS 1.2.
+func loadTLSConfig(certFile, keyFile string) (*tls.Config, error) {
+	cert, err := tls.LoadX509KeyPair(certFile, keyFile)
+	if err != nil {
+		return nil, err
+	}
+	return &tls.Config{
+		Certificates: []tls.Certificate{cert},
+		MinVersion:   tls.VersionTLS12,
+	}, nil
+}
+
 type CSVArg struct {
 	values []string
 }
@@ -154,6 +179,8 @@ type CLIArgs struct {
 	socksMode              bool
 	authUser               string
 	authPassword           string
+	tlsCert                string
+	tlsKey                 string
 	verbosity              int
 	timeout                time.Duration
 	showVersion            bool
@@ -222,6 +249,8 @@ func parse_args() *CLIArgs {
 	flag.BoolVar(&args.socksMode, "socks-mode", false, "listen for SOCKS requests instead of HTTP")
 	flag.StringVar(&args.authUser, "auth-user", "", "require this username from clients (HTTP Basic or SOCKS5 username/password); disabled when empty, must be set together with -auth-password")
 	flag.StringVar(&args.authPassword, "auth-password", "", "require this password from clients (HTTP Basic or SOCKS5 username/password); disabled when empty, must be set together with -auth-user")
+	flag.StringVar(&args.tlsCert, "tls-cert", "", "path to PEM-encoded certificate (chain) for TLS on the local HTTP proxy listener; optional, must be set together with -tls-key and cannot be used with -socks-mode")
+	flag.StringVar(&args.tlsKey, "tls-key", "", "path to PEM-encoded private key for TLS on the local HTTP proxy listener; optional, must be set together with -tls-cert and cannot be used with -socks-mode")
 	flag.IntVar(&args.verbosity, "verbosity", 20, "logging verbosity "+
 		"(10 - debug, 20 - info, 30 - warning, 40 - error, 50 - critical, 60 - silent/no output at all)")
 	flag.DurationVar(&args.timeout, "timeout", DEFAULT_TIMEOUT,
@@ -282,6 +311,9 @@ func parse_args() *CLIArgs {
 		arg_fail("api-proxy-parallel must be >= 1.")
 	}
 	if err := validateAuth(args.authUser, args.authPassword); err != nil {
+		arg_fail(err.Error())
+	}
+	if err := validateTLS(args.socksMode, args.tlsCert, args.tlsKey); err != nil {
 		arg_fail(err.Error())
 	}
 	switch args.sortProxiesBy {
@@ -774,6 +806,17 @@ func run() int {
 
 	mainLogger.Info("opera-proxy client version %s is starting...", version())
 
+	var tlsConfig *tls.Config
+	if args.tlsCert != "" {
+		cfg, err := loadTLSConfig(args.tlsCert, args.tlsKey)
+		if err != nil {
+			mainLogger.Critical("Can't load TLS certificate/key: %v", err)
+			return 20
+		}
+		tlsConfig = cfg
+		mainLogger.Info("TLS is enabled on the local HTTP proxy listener.")
+	}
+
 	proxyBlacklist, err := loadProxyBlacklist(args.proxyBlacklistFile)
 	if err != nil {
 		mainLogger.Error("Can't load proxy blacklist file %q: %v", args.proxyBlacklistFile, err)
@@ -1147,9 +1190,18 @@ func run() int {
 		}()
 	} else {
 		h := handler.NewProxyHandler(handlerDialer, proxyLogger, handler.WithAuth(args.authUser, args.authPassword))
+		server := &http.Server{
+			Addr:      args.bindAddress,
+			Handler:   h,
+			TLSConfig: tlsConfig,
+		}
 		mainLogger.Info("Init complete.")
 		go func() {
-			errChan <- http.ListenAndServe(args.bindAddress, h)
+			if tlsConfig != nil {
+				errChan <- server.ListenAndServeTLS("", "")
+			} else {
+				errChan <- server.ListenAndServe()
+			}
 		}()
 	}
 
